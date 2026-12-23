@@ -100,7 +100,12 @@ jobs:
           apk=build/app/outputs/flutter-apk/app-release.apk
           test -s "$aab" && test -s "$apk"
           aab_cert="$(keytool -printcert -jarfile "$aab" | awk '/SHA256:/{gsub(/:/,"",$2); print toupper($2); exit}')"
-          apk_cert="$(keytool -printcert -jarfile "$apk" | awk '/SHA256:/{gsub(/:/,"",$2); print toupper($2); exit}')"
+          apksigner_bin="$(command -v apksigner || true)"
+          if [ -z "$apksigner_bin" ]; then
+            apksigner_bin="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" -type f -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+          test -n "$apksigner_bin" && test -x "$apksigner_bin" || { echo 'apksigner not found for APK v2/v3 verification' >&2; exit 1; }
+          apk_cert="$("$apksigner_bin" verify --print-certs "$apk" | awk -F': ' '/SHA-256 digest/{gsub(/:/,"",$2); print toupper($2); exit}')"
           echo "expected=$expected"
           echo "aab=$aab_cert"
           echo "apk=$apk_cert"
@@ -119,7 +124,7 @@ jobs:
           cat > distribution/release-info.json <<EOF
           {
             "product": "Фортуна LMS",
-            "package": "ru.schoolfortuna.lms",
+            "package": "ru.schoolfortuna.fortunalms",
             "version_name": "$VERSION_NAME",
             "version_code": $VERSION_CODE,
             "signer_sha256": "$expected",
