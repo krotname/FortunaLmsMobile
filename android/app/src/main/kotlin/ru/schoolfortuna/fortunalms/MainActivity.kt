@@ -1,4 +1,4 @@
-package ru.schoolfortuna.lms
+package ru.schoolfortuna.fortunalms
 
 import io.flutter.embedding.android.FlutterActivity
 

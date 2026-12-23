@@ -37,9 +37,9 @@
 - Flutter 3.47.4 (Dart 3.13.3), Material 3.
 - Пакеты: `webview_flutter`, `url_launcher`, `path_provider`, `open_filex`,
   `flutter_localizations`.
-- Android: `applicationId = ru.schoolfortuna.lms`, версия `1.0.0+1`
+- Android: `applicationId = ru.schoolfortuna.fortunalms`, версия `1.0.0+1`
   (versionName `1.0.0`, versionCode `1`).
-- iOS: bundle ID `ru.schoolfortuna.lms`, версия `1.0.0` (build `1`),
+- iOS: bundle ID `ru.schoolfortuna.fortunalms`, версия `1.0.0` (build `1`),
   минимум iOS 15.0.
 
 ## Локальная проверка

@@ -8,7 +8,7 @@ import java.io.FileInputStream
 import java.util.Properties
 
 android {
-    namespace = "ru.schoolfortuna.lms"
+    namespace = "ru.schoolfortuna.fortunalms"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -18,7 +18,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "ru.schoolfortuna.lms"
+        applicationId = "ru.schoolfortuna.fortunalms"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
