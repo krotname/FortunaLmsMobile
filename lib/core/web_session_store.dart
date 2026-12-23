@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -43,15 +44,15 @@ class WebSessionStore {
   Future<void> restoreToWebView(String origin) async {
     try {
       final header = await readSavedHeader();
-      print('[FortunaSession] restore savedLen=${header?.length ?? 0}');
+      debugPrint('[FortunaSession] restore savedLen=${header?.length ?? 0}');
       if (header == null) return;
       await _channel.invokeMethod<void>('writeCookies', <String, String>{
         'origin': origin,
         'header': header,
       });
-      print('[FortunaSession] restore done');
+      debugPrint('[FortunaSession] restore done');
     } catch (e) {
-      print('[FortunaSession] restore error $e');
+      debugPrint('[FortunaSession] restore error $e');
       // Восстановление сессии — оптимизация; при сбое пользователь просто
       // войдёт заново, приложение остаётся работоспособным.
     }
@@ -63,13 +64,13 @@ class WebSessionStore {
         'readCookies',
         <String, String>{'origin': origin},
       );
-      print('[FortunaSession] capture readLen=${header?.length ?? 0}');
+      debugPrint('[FortunaSession] capture readLen=${header?.length ?? 0}');
       if (header != null && header.trim().isNotEmpty) {
         await saveHeader(header);
-        print('[FortunaSession] capture saved');
+        debugPrint('[FortunaSession] capture saved');
       }
     } catch (e) {
-      print('[FortunaSession] capture error $e');
+      debugPrint('[FortunaSession] capture error $e');
       // На платформах без канала сохранение пропускается без ошибок.
     }
   }

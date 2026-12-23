@@ -135,7 +135,7 @@ class _LmsShellScreenState extends State<LmsShellScreen>
   }
 
   void _handlePageFinished(String url) {
-    print('[FortunaSession] pageFinished path=${Uri.tryParse(url)?.path}');
+    debugPrint('[FortunaSession] pageFinished path=${Uri.tryParse(url)?.path}');
     _shell.finishNavigation();
     if (!mounted || _shell.failure != null) return;
     if (!_hasLoadedOnce) {
