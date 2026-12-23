@@ -43,12 +43,15 @@ class WebSessionStore {
   Future<void> restoreToWebView(String origin) async {
     try {
       final header = await readSavedHeader();
+      print('[FortunaSession] restore savedLen=${header?.length ?? 0}');
       if (header == null) return;
       await _channel.invokeMethod<void>('writeCookies', <String, String>{
         'origin': origin,
         'header': header,
       });
-    } catch (_) {
+      print('[FortunaSession] restore done');
+    } catch (e) {
+      print('[FortunaSession] restore error $e');
       // Восстановление сессии — оптимизация; при сбое пользователь просто
       // войдёт заново, приложение остаётся работоспособным.
     }
@@ -60,10 +63,13 @@ class WebSessionStore {
         'readCookies',
         <String, String>{'origin': origin},
       );
+      print('[FortunaSession] capture readLen=${header?.length ?? 0}');
       if (header != null && header.trim().isNotEmpty) {
         await saveHeader(header);
+        print('[FortunaSession] capture saved');
       }
-    } catch (_) {
+    } catch (e) {
+      print('[FortunaSession] capture error $e');
       // На платформах без канала сохранение пропускается без ошибок.
     }
   }
