@@ -123,6 +123,8 @@ const String lmsBridgeScript = r'''
         card.appendChild(title);
         for (var j = 0; j < row.length; j++) {
           if (j === titleIndex) { continue; }
+          // Числовая позиция уже вошла в заголовок карточки урока.
+          if (titleIndex > 0 && j === 0) { continue; }
           var cell = row[j];
           var text = cellText(cell);
           var controls = Array.prototype.slice.call(cell.querySelectorAll('a,button'));

@@ -15,6 +15,7 @@ import '../core/download_assembler.dart';
 import '../core/download_store.dart';
 import '../core/lms_shell_controller.dart';
 import '../core/url_policy.dart';
+import '../core/web_session_store.dart';
 import '../web/lms_bridge_script.dart';
 import 'brand.dart';
 import 'brand_splash_view.dart';
@@ -34,12 +35,14 @@ class LmsShellScreen extends StatefulWidget {
   State<LmsShellScreen> createState() => _LmsShellScreenState();
 }
 
-class _LmsShellScreenState extends State<LmsShellScreen> {
+class _LmsShellScreenState extends State<LmsShellScreen>
+    with WidgetsBindingObserver {
   static const Duration _downloadTimeoutDuration = Duration(seconds: 90);
 
   final LmsShellController _shell = LmsShellController();
   final DownloadAssembler _assembler = DownloadAssembler();
   final DownloadStore _downloadStore = DownloadStore();
+  final WebSessionStore _sessionStore = WebSessionStore();
 
   late final WebViewController _webViewController;
 
@@ -53,6 +56,7 @@ class _LmsShellScreenState extends State<LmsShellScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _webViewController = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.white)
@@ -69,7 +73,22 @@ class _LmsShellScreenState extends State<LmsShellScreen> {
           onWebResourceError: _handleResourceError,
         ),
       );
-    unawaited(_loadInitialPage());
+    unawaited(_prepareAndLoad());
+  }
+
+  Future<void> _prepareAndLoad() async {
+    await _sessionStore.restoreToWebView(AppConfig.lmsOrigin);
+    if (!mounted) return;
+    await _loadInitialPage();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      unawaited(_sessionStore.captureFromWebView(AppConfig.lmsOrigin));
+    }
   }
 
   Future<void> _loadInitialPage() async {
@@ -83,6 +102,7 @@ class _LmsShellScreenState extends State<LmsShellScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _downloadTimer?.cancel();
     _assembler.clear();
     _shell.dispose();
@@ -121,6 +141,7 @@ class _LmsShellScreenState extends State<LmsShellScreen> {
       setState(() => _hasLoadedOnce = true);
     }
     unawaited(_injectBridge());
+    unawaited(_sessionStore.captureFromWebView(AppConfig.lmsOrigin));
   }
 
   Future<void> _injectBridge() async {
