@@ -99,8 +99,8 @@ jobs:
           aab=build/app/outputs/bundle/release/app-release.aab
           apk=build/app/outputs/flutter-apk/app-release.apk
           test -s "$aab" && test -s "$apk"
-          aab_cert="$(keytool -printcert -jarfile "$aab" | awk '/SHA256:/{gsub(/[: ]/,"",$2); print toupper($2); exit}')"
-          apk_cert="$(keytool -printcert -jarfile "$apk" | awk '/SHA256:/{gsub(/[: ]/,"",$2); print toupper($2); exit}')"
+          aab_cert="$(keytool -printcert -jarfile "$aab" | awk '/SHA256:/{gsub(/:/,"",$2); print toupper($2); exit}')"
+          apk_cert="$(keytool -printcert -jarfile "$apk" | awk '/SHA256:/{gsub(/:/,"",$2); print toupper($2); exit}')"
           echo "expected=$expected"
           echo "aab=$aab_cert"
           echo "apk=$apk_cert"
