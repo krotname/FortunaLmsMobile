@@ -1,0 +1,144 @@
+name: Android signed release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'SemVer продукта (например 1.0.0)'
+        required: true
+        default: '1.0.0'
+      version_code:
+        description: 'Монотонный номер сборки Android'
+        required: true
+        default: '1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-signed-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build signed AAB and APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate inputs
+        run: |
+          set -euo pipefail
+          [[ "${{ inputs.version_name }}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'version_name must be SemVer x.y.z' >&2; exit 1; }
+          [[ "${{ inputs.version_code }}" =~ ^[1-9][0-9]*$ ]] || { echo 'version_code must be positive integer' >&2; exit 1; }
+          test -n "${{ vars.ANDROID_RELEASE_CERT_SHA256 }}" || { echo 'Repository variable ANDROID_RELEASE_CERT_SHA256 is required' >&2; exit 1; }
+
+      - name: Set up JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: '3.47.4'
+          channel: stable
+          cache: true
+
+      - name: Analyze and test
+        run: |
+          flutter pub get
+          dart format --output=none --set-exit-if-changed lib test
+          flutter analyze
+          flutter test
+
+      - name: Restore release signing material
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            test -n "${!name}" || { echo "Missing secret $name" >&2; exit 1; }
+          done
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
+          chmod 600 android/app/upload-keystore.jks
+          test -s android/app/upload-keystore.jks
+          umask 077
+          cat > android/key.properties <<EOF
+          storeFile=upload-keystore.jks
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          EOF
+
+      - name: Build AAB and universal APK
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          set -euo pipefail
+          flutter build appbundle --release --build-name="$VERSION_NAME" --build-number="$VERSION_CODE"
+          flutter build apk --release --build-name="$VERSION_NAME" --build-number="$VERSION_CODE"
+
+      - name: Verify package identity and signing certificate
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
+          EXPECTED_CERT: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          expected="$(printf '%s' "$EXPECTED_CERT" | tr -d ': ' | tr '[:lower:]' '[:upper:]')"
+          aab=build/app/outputs/bundle/release/app-release.aab
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          test -s "$aab" && test -s "$apk"
+          aab_cert="$(keytool -printcert -jarfile "$aab" | awk '/SHA256:/{gsub(/[: ]/,"",$2); print toupper($2); exit}')"
+          apk_cert="$(keytool -printcert -jarfile "$apk" | awk '/SHA256:/{gsub(/[: ]/,"",$2); print toupper($2); exit}')"
+          echo "expected=$expected"
+          echo "aab=$aab_cert"
+          echo "apk=$apk_cert"
+          test "${#expected}" -eq 64
+          test "$aab_cert" = "$expected" || { echo 'AAB signer does not match approved certificate' >&2; exit 1; }
+          test "$apk_cert" = "$expected" || { echo 'APK signer does not match approved certificate' >&2; exit 1; }
+          echo "signer check passed"
+
+          mkdir -p distribution
+          cp "$aab" "distribution/FortunaLMS-$VERSION_NAME-$VERSION_CODE.aab"
+          cp "$apk" "distribution/FortunaLMS-$VERSION_NAME-$VERSION_CODE.apk"
+          (
+            cd distribution
+            sha256sum "FortunaLMS-$VERSION_NAME-$VERSION_CODE.aab" "FortunaLMS-$VERSION_NAME-$VERSION_CODE.apk" > SHA256SUMS.txt
+          )
+          cat > distribution/release-info.json <<EOF
+          {
+            "product": "Фортуна LMS",
+            "package": "ru.schoolfortuna.lms",
+            "version_name": "$VERSION_NAME",
+            "version_code": $VERSION_CODE,
+            "signer_sha256": "$expected",
+            "source_sha": "$GITHUB_SHA",
+            "workflow_run": "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          }
+          EOF
+          cat distribution/SHA256SUMS.txt
+          cat distribution/release-info.json
+
+      - name: Remove signing material
+        if: always()
+        run: |
+          rm -f android/app/upload-keystore.jks android/key.properties
+
+      - name: Upload signed artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fortuna-lms-android-${{ inputs.version_name }}-${{ inputs.version_code }}
+          path: distribution/
+          if-no-files-found: error
+          retention-days: 30
