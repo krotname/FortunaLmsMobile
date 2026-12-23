@@ -60,7 +60,7 @@ void main() {
         '${tempDir.path}${Platform.pathSeparator}downloads',
       );
       expect(file.parent.path, downloads.path);
-      expect(file.path.endsWith('outside.sh'), isFalse);
+      expect(file.uri.pathSegments.last, isNot('outside.sh'));
       expect(file.path, contains('_'));
       expect(
         File('${tempDir.path}${Platform.pathSeparator}outside.sh').existsSync(),
