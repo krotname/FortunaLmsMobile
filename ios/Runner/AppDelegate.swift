@@ -63,7 +63,7 @@ import WebKit
             .secure: "TRUE"
           ]
           if let cookie = HTTPCookie(properties: props) {
-            store.setCookie(cookie) { _ in setNext(index + 1) }
+            store.setCookie(cookie) { setNext(index + 1) }
           } else {
             setNext(index + 1)
           }
