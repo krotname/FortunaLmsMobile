@@ -73,10 +73,16 @@ class _LmsShellScreenState extends State<LmsShellScreen>
           onWebResourceError: _handleResourceError,
         ),
       );
-    unawaited(_prepareAndLoad());
+    // Ждём создания нативного WebView: его хранилище cookie инициализируется
+    // после первого кадра и иначе может перезаписать восстановленную сессию.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_prepareAndLoad());
+    });
   }
 
   Future<void> _prepareAndLoad() async {
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    if (!mounted) return;
     await _sessionStore.restoreToWebView(AppConfig.lmsOrigin);
     if (!mounted) return;
     await _loadInitialPage();
