@@ -14,7 +14,7 @@ class AppConfig {
   static const String marketingOrigin = 'https://school-fortuna.ru';
   static const String supportEmail = 'info@school-fortuna.ru';
   static const String privacyPolicyUrl =
-      'https://school-fortuna.ru/politika-konfidencialnosti/';
+      'https://school-fortuna.ru/personal-data/';
 
   static const String versionName = '1.0.0';
   static const int buildNumber = 1;

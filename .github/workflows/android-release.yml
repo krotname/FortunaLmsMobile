@@ -105,7 +105,7 @@ jobs:
             apksigner_bin="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" -type f -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
           fi
           test -n "$apksigner_bin" && test -x "$apksigner_bin" || { echo 'apksigner not found for APK v2/v3 verification' >&2; exit 1; }
-          apk_cert="$("$apksigner_bin" verify --print-certs "$apk" | awk -F': ' '/SHA-256 digest/{gsub(/:/,"",$2); print toupper($2); exit}')"
+          apk_cert="$("$apksigner_bin" verify --print-certs "$apk" | grep -m1 -i 'sha-256 digest' | sed -E 's/.*digest:[[:space:]]*//; s/[^0-9A-Fa-f]//g' | tr '[:lower:]' '[:upper:]')"
           echo "expected=$expected"
           echo "aab=$aab_cert"
           echo "apk=$apk_cert"

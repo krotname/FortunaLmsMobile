@@ -77,5 +77,5 @@ CI workflow `.github/workflows/ci.yml` запускает анализ, unit/wid
 
 - LMS: <https://lms.school-fortuna.ru/>
 - Сайт организации: <https://school-fortuna.ru/>
-- Политика конфиденциальности: <https://school-fortuna.ru/politika-konfidencialnosti/>
+- Политика конфиденциальности: <https://school-fortuna.ru/personal-data/>
 - Поддержка: <info@school-fortuna.ru>
