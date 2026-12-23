@@ -4,6 +4,11 @@
 ///    WebView уйти в навигацию по вложению.
 /// 2. Скачивает файл same-origin-запросом (с сессионной cookie WebView),
 ///    проверяет ответ и передаёт base64-фрагменты в нативное приложение.
+/// 3. На узких экранах улучшает мобильную вёрстку действующей LMS:
+///    таблицы Vaadin Grid превращаются в карточки, чтобы все столбцы и
+///    кнопка «Открыть» были доступны без горизонтальной прокрутки;
+///    ссылки на экране входа получают светлую подложку поверх декоративных
+///    кругов. На широких экранах исходная вёрстка не меняется.
 /// Мост не имеет доступа к нативным API, кроме отправки JSON в канал
 /// FortunaBridge, и работает только с URL `materials/<id>/download`.
 const String lmsBridgeScript = r'''
@@ -14,11 +19,150 @@ const String lmsBridgeScript = r'''
   var MAX_BYTES = 20971520;
   var CHUNK_CHARS = 262144;
   var DOWNLOAD_PATH = /^\/materials\/\d+\/download\/?$/;
+  var MOBILE_QUERY = '(max-width: 820px)';
 
   function post(payload) {
     try { window.FortunaBridge.postMessage(JSON.stringify(payload)); } catch (e) {}
   }
 
+  // ---------------------------------------------------------------------
+  // Мобильная вёрстка.
+  // ---------------------------------------------------------------------
+  function injectMobileStyles() {
+    if (document.getElementById('fortuna-mobile-css')) { return; }
+    var style = document.createElement('style');
+    style.id = 'fortuna-mobile-css';
+    style.textContent = [
+      '@media (max-width: 820px) {',
+      '  .lms-auth-link { background: #ffffff !important; }',
+      '  .fortuna-mobile-grid { display: flex; flex-direction: column; gap: 12px; margin: 14px 0 10px; width: 100%; }',
+      '  .fortuna-mobile-card { background: #ffffff; border: 1px solid #e1dbf2; border-radius: 16px; padding: 14px 14px 12px; box-shadow: 0 2px 10px rgba(45,50,47,0.06); box-sizing: border-box; }',
+      '  .fortuna-mobile-card__title { font-size: 17px; font-weight: 700; line-height: 1.32; color: #1d1b2e; margin: 0 0 8px; overflow-wrap: anywhere; }',
+      '  .fortuna-mobile-card__row { display: flex; gap: 10px; justify-content: space-between; align-items: baseline; font-size: 14px; line-height: 1.38; padding: 3px 0; color: #4d485f; }',
+      '  .fortuna-mobile-card__label { color: #77718a; flex: 0 0 auto; }',
+      '  .fortuna-mobile-card__value { text-align: right; color: #1d1b2e; font-weight: 600; overflow-wrap: anywhere; }',
+      '  .fortuna-mobile-card__action { margin-top: 10px; }',
+      '  .fortuna-mobile-card__action a, .fortuna-mobile-card__action button { display: block; width: 100%; box-sizing: border-box; text-align: center; background: #5b2de0 !important; color: #ffffff !important; border-radius: 999px; padding: 11px 16px; font-weight: 600; font-size: 15px; line-height: 1.25; text-decoration: none; border: 0; }',
+      '  .fortuna-mobile-card__action a:hover { text-decoration: none; }',
+      '  vaadin-grid[data-fortuna-mobile] { display: none !important; }',
+      '}',
+    ].join('\n');
+    (document.head || document.documentElement).appendChild(style);
+  }
+
+  function cellText(cell) {
+    return String((cell.innerText || cell.textContent || '')).replace(/\s+/g, ' ').trim();
+  }
+
+  function hasControl(cell) {
+    return !!(cell.querySelector && cell.querySelector('a,button,input,select,textarea'));
+  }
+
+  function addInfoRow(card, label, value) {
+    if (!label || !value) { return; }
+    var row = document.createElement('div');
+    row.className = 'fortuna-mobile-card__row';
+    var l = document.createElement('span');
+    l.className = 'fortuna-mobile-card__label';
+    l.textContent = label;
+    var v = document.createElement('span');
+    v.className = 'fortuna-mobile-card__value';
+    v.textContent = value;
+    row.appendChild(l);
+    row.appendChild(v);
+    card.appendChild(row);
+  }
+
+  function restoreGrids() {
+    var cards = document.querySelectorAll('.fortuna-mobile-grid');
+    for (var i = 0; i < cards.length; i++) { cards[i].parentNode.removeChild(cards[i]); }
+    var grids = document.querySelectorAll('vaadin-grid[data-fortuna-mobile]');
+    for (var j = 0; j < grids.length; j++) { delete grids[j].dataset.fortunaMobile; }
+  }
+
+  function enhanceGrids() {
+    if (!window.matchMedia(MOBILE_QUERY).matches) {
+      restoreGrids();
+      return;
+    }
+    var grids = document.querySelectorAll('vaadin-grid');
+    for (var g = 0; g < grids.length; g++) {
+      var grid = grids[g];
+      if (grid.dataset.fortunaMobile === 'done') { continue; }
+      var children = Array.prototype.slice.call(grid.children);
+      var columns = children.filter(function (el) { return el.tagName === 'VAADIN-GRID-COLUMN'; });
+      var cells = children.filter(function (el) { return el.tagName === 'VAADIN-GRID-CELL-CONTENT'; });
+      var count = columns.length;
+      if (count < 2 || cells.length < count * 2) { continue; }
+      var headers = cells.slice(0, count).map(cellText);
+      var rows = [];
+      for (var i = count; i + count <= cells.length; i += count) {
+        var row = cells.slice(i, i + count);
+        var isEmpty = row.every(function (c) { return !cellText(c) && !hasControl(c); });
+        if (!isEmpty) { rows.push(row); }
+      }
+      if (!rows.length) { continue; }
+
+      var titleIndex = 0;
+      for (var t = 0; t < headers.length; t++) {
+        if (!/^(позиция|№|#|номер)$/i.test(headers[t])) { titleIndex = t; break; }
+      }
+      var wrap = document.createElement('div');
+      wrap.className = 'fortuna-mobile-grid';
+      rows.forEach(function (row) {
+        var card = document.createElement('div');
+        card.className = 'fortuna-mobile-card';
+        var title = document.createElement('div');
+        title.className = 'fortuna-mobile-card__title';
+        var titleText = cellText(row[titleIndex]);
+        if (titleIndex > 0) {
+          var prefix = (headers[0] ? headers[0] + ' ' : '') + cellText(row[0]);
+          titleText = (prefix ? prefix + ': ' : '') + titleText;
+        }
+        title.textContent = titleText || headers[titleIndex] || 'Материал';
+        card.appendChild(title);
+        for (var j = 0; j < row.length; j++) {
+          if (j === titleIndex) { continue; }
+          var cell = row[j];
+          var text = cellText(cell);
+          var controls = Array.prototype.slice.call(cell.querySelectorAll('a,button'));
+          if (controls.length) {
+            var controlText = controls.map(function (n) { return String(n.innerText || '').trim(); }).join(' ');
+            var plain = text;
+            controls.forEach(function (n) {
+              var nt = String(n.innerText || '').trim();
+              if (nt) { plain = plain.replace(nt, ''); }
+            });
+            plain = plain.replace(/\s+/g, ' ').trim();
+            if (plain) { addInfoRow(card, headers[j] || '', plain); }
+            var action = document.createElement('div');
+            action.className = 'fortuna-mobile-card__action';
+            controls.forEach(function (n) {
+              var clone = n.cloneNode(true);
+              if (clone.tagName === 'BUTTON') { clone.removeAttribute('disabled'); }
+              action.appendChild(clone);
+            });
+            card.appendChild(action);
+          } else if (text) {
+            addInfoRow(card, headers[j] || '', text);
+          }
+        }
+        wrap.appendChild(card);
+      });
+      grid.parentNode.insertBefore(wrap, grid);
+      grid.dataset.fortunaMobile = 'done';
+    }
+  }
+
+  function scheduleEnhance() {
+    window.setTimeout(function () {
+      try { injectMobileStyles(); enhanceGrids(); } catch (e) {}
+    }, 80);
+  }
+
+  // ---------------------------------------------------------------------
+  // Скачивание материалов урока.
+  // ---------------------------------------------------------------------
   function parseFilename(disposition) {
     if (!disposition) { return ''; }
     var star = /filename\*\s*=\s*(?:UTF-8'')?([^;]+)/i.exec(disposition);
@@ -131,6 +275,26 @@ const String lmsBridgeScript = r'''
       }
     }
   };
+
+  // Улучшения вёрстки применяются после отрисовки страницы и при SPA-переходах.
+  injectMobileStyles();
+  scheduleEnhance();
+  if (document.body) {
+    var observer = new MutationObserver(function () {
+      if (window.__fortunaEnhanceTimer) { window.clearTimeout(window.__fortunaEnhanceTimer); }
+      window.__fortunaEnhanceTimer = window.setTimeout(function () {
+        try { injectMobileStyles(); enhanceGrids(); } catch (e) {}
+      }, 220);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  }
+  var resizeTimer = null;
+  window.addEventListener('resize', function () {
+    if (resizeTimer) { window.clearTimeout(resizeTimer); }
+    resizeTimer = window.setTimeout(function () {
+      try { injectMobileStyles(); enhanceGrids(); } catch (e) {}
+    }, 160);
+  });
 
   post({ type: 'bridgeReady' });
 })();
